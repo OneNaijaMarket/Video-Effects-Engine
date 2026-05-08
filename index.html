@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Video Effects Engine</title>
+<style>
+  body { font-family: Arial; background:#111; color:#fff; text-align:center; }
+  video { width: 300px; margin: 10px; border-radius: 10px; }
+  .box { margin: 20px auto; padding: 20px; background:#222; width: 90%; max-width: 700px; border-radius: 12px; }
+  button { margin: 5px; padding: 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<h2>🎬 Video Manipulation Web App</h2>
+
+<div class="box">
+  <input type="file" id="fileInput" accept="video/*" />
+  <br><br>
+
+  <button onclick="toggleEffect('reverse')">Rewind</button>
+  <button onclick="toggleEffect('slow')">Slow Motion</button>
+  <button onclick="toggleEffect('fast')">Fast Motion</button>
+  <button onclick="toggleEffect('zoomin')">Zoom In</button>
+  <button onclick="toggleEffect('zoomout')">Zoom Out</button>
+
+  <br><br>
+  <button onclick="processVideo()">🚀 Generate Video</button>
+
+  <p id="status"></p>
+
+  <h3>Original</h3>
+  <video id="original" controls></video>
+
+  <h3>Output</h3>
+  <video id="output" controls></video>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/ffmpeg.min.js"></script>
+
+<script>
+const { createFFmpeg, fetchFile } = FFmpeg;
+const ffmpeg = createFFmpeg({ log: true });
+
+let selectedFile = null;
+let effects = [];
+
+document.getElementById("fileInput").addEventListener("change", (e) => {
+  selectedFile = e.target.files[0];
+  document.getElementById("original").src = URL.createObjectURL(selectedFile);
+});
+
+function toggleEffect(effect) {
+  if (effects.includes(effect)) {
+    effects = effects.filter(e => e !== effect);
+  } else {
+    effects.push(effect);
+  }
+  document.getElementById("status").innerText = "Selected: " + effects.join(", ");
+}
+
+function buildFilter() {
+  let filter = "";
+
+  // speed controls
+  if (effects.includes("slow")) filter += "setpts=2.0*PTS,";
+  if (effects.includes("fast")) filter += "setpts=0.5*PTS,";
+  if (effects.includes("reverse")) filter += "reverse,";
+
+  // zoom effects (approximation using scale + crop)
+  if (effects.includes("zoomin")) {
+    filter += "zoompan=z='min(zoom+0.0015,1.5)':d=1,";
+  }
+  if (effects.includes("zoomout")) {
+    filter += "zoompan=z='if(eq(on,1),1.5,max(zoom-0.0015,1))':d=1,";
+  }
+
+  if (filter.endsWith(",")) filter = filter.slice(0, -1);
+
+  return filter || "null";
+}
+
+async function processVideo() {
+  if (!selectedFile) return alert("Upload a video first!");
+
+  document.getElementById("status").innerText = "Loading FFmpeg...";
+
+  if (!ffmpeg.isLoaded()) await ffmpeg.load();
+
+  const inputName = "input.mp4";
+  const outputName = "output.mp4";
+
+  ffmpeg.FS("writeFile", inputName, await fetchFile(selectedFile));
+
+  const filter = buildFilter();
+
+  document.getElementById("status").innerText = "Processing video...";
+
+  await ffmpeg.run(
+    "-i", inputName,
+    "-vf", filter,
+    "-preset", "ultrafast",
+    outputName
+  );
+
+  const data = ffmpeg.FS("readFile", outputName);
+
+  const videoURL = URL.createObjectURL(
+    new Blob([data.buffer], { type: "video/mp4" })
+  );
+
+  document.getElementById("output").src = videoURL;
+
+  document.getElementById("status").innerText = "Done ✅";
+}
+</script>
+
+</body>
+</html>
